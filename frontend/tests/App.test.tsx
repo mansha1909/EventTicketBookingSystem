@@ -250,4 +250,63 @@ describe('Ticket Booking SPA (Frontend TDD)', () => {
       expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
     });
   });
+
+  it('filters events using search bar and hides Admin Console from regular users', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('ticket_booking_token', 'user-jwt');
+    localStorage.setItem(
+      'ticket_booking_user',
+      JSON.stringify({ id: 3, name: 'Bob', email: 'bob@test.com', role: 'user' })
+    );
+
+    const fetchMock = mockFetch({
+      'GET /api/events': () => ({
+        body: [
+          {
+            id: 1,
+            eventCode: 'CON-1',
+            name: 'Rock Concert',
+            venue: 'Arena',
+            category: 'concert',
+            dateTime: futureIso(5),
+            ticketPrice: 50,
+            seatsAvailable: 20,
+          },
+        ],
+      }),
+      'GET /api/events/search': () => ({
+        body: [
+          {
+            id: 1,
+            eventCode: 'CON-1',
+            name: 'Rock Concert',
+            venue: 'Arena',
+            category: 'concert',
+            dateTime: futureIso(5),
+            ticketPrice: 50,
+            seatsAvailable: 20,
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Rock Concert')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: /admin console/i })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/event name/i), 'Rock');
+    await user.selectOptions(screen.getByLabelText(/category/i), 'concert');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/events/search?name=Rock&category=concert'),
+        expect.anything()
+      );
+    });
+  });
 });

@@ -43,10 +43,13 @@ export function EventSearchBar({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Event Name</label>
+          <label htmlFor="search-name" className="mb-1 block text-xs font-medium text-slate-600">
+            Event Name
+          </label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
+              id="search-name"
               type="text"
               placeholder="e.g. Symphony, Summit..."
               value={filters.name ?? ''}
@@ -68,8 +71,11 @@ export function EventSearchBar({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Category</label>
+          <label htmlFor="search-category" className="mb-1 block text-xs font-medium text-slate-600">
+            Category
+          </label>
           <select
+            id="search-category"
             value={filters.category ?? ''}
             onChange={(e) => updateField('category', e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm capitalize focus:border-indigo-500 focus:bg-white focus:outline-none"

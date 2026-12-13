@@ -6,32 +6,12 @@ import {
   IEventRepository,
   UpdateEventInput,
 } from '../repositories/interfaces';
-import { requireNonEmptyString } from '../utils/validation';
-
-function parseIsoDate(value: unknown, fieldName: string): string {
-  const raw = requireNonEmptyString(value, fieldName);
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new ValidationError(`${fieldName} must be a valid ISO date/time`);
-  }
-  return parsed.toISOString();
-}
-
-function parseNonNegativePrice(value: unknown): number {
-  const num = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  if (typeof num !== 'number' || !Number.isFinite(num) || num < 0) {
-    throw new ValidationError('ticketPrice must be a non-negative number');
-  }
-  return Math.round(num * 100) / 100;
-}
-
-function parseNonNegativeInteger(value: unknown, fieldName: string): number {
-  const num = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  if (typeof num !== 'number' || !Number.isInteger(num) || num < 0) {
-    throw new ValidationError(`${fieldName} must be a non-negative whole number`);
-  }
-  return num;
-}
+import {
+  requireIsoDate,
+  requireNonEmptyString,
+  requireNonNegativeInteger,
+  requireNonNegativePrice,
+} from '../utils/validation';
 
 /**
  * Business logic for creating, querying, updating, and deleting events.
@@ -44,14 +24,11 @@ export class EventService {
     const name = requireNonEmptyString(input.name, 'name');
     const venue = requireNonEmptyString(input.venue, 'venue');
     const category = requireNonEmptyString(input.category, 'category').toLowerCase();
-    const dateTime = parseIsoDate(input.dateTime, 'dateTime');
-    const ticketPrice = parseNonNegativePrice(input.ticketPrice);
-    const seatsAvailable = parseNonNegativeInteger(input.seatsAvailable, 'seatsAvailable');
+    const dateTime = requireIsoDate(input.dateTime, 'dateTime');
+    const ticketPrice = requireNonNegativePrice(input.ticketPrice, 'ticketPrice');
+    const seatsAvailable = requireNonNegativeInteger(input.seatsAvailable, 'seatsAvailable');
 
-    const duplicate = this.eventRepo.findByEventCode(eventCode);
-    if (duplicate) {
-      throw new ConflictError(`Event code '${eventCode}' is already in use`);
-    }
+    this.ensureUniqueEventCode(eventCode);
 
     return this.eventRepo.create({
       eventCode,
@@ -82,17 +59,25 @@ export class EventService {
       normalized.category = filters.category.trim().toLowerCase();
     }
     if (filters.startDate) {
-      normalized.startDate = parseIsoDate(filters.startDate, 'startDate');
+      normalized.startDate = requireIsoDate(filters.startDate, 'startDate');
     }
     if (filters.endDate) {
-      normalized.endDate = parseIsoDate(filters.endDate, 'endDate');
+      normalized.endDate = requireIsoDate(filters.endDate, 'endDate');
     }
     if (filters.minPrice !== undefined) {
-      normalized.minPrice = parseNonNegativePrice(filters.minPrice);
+      normalized.minPrice = requireNonNegativePrice(filters.minPrice, 'minPrice');
     }
     if (filters.maxPrice !== undefined) {
-      normalized.maxPrice = parseNonNegativePrice(filters.maxPrice);
+      normalized.maxPrice = requireNonNegativePrice(filters.maxPrice, 'maxPrice');
     }
+    if (
+      normalized.minPrice !== undefined &&
+      normalized.maxPrice !== undefined &&
+      normalized.minPrice > normalized.maxPrice
+    ) {
+      throw new ValidationError('minPrice cannot exceed maxPrice');
+    }
+
     return this.eventRepo.search(normalized, new Date().toISOString());
   }
 
@@ -105,10 +90,7 @@ export class EventService {
     const patch: UpdateEventInput = {};
     if (input.eventCode !== undefined) {
       const eventCode = requireNonEmptyString(input.eventCode, 'eventCode');
-      const duplicate = this.eventRepo.findByEventCode(eventCode);
-      if (duplicate && duplicate.id !== id) {
-        throw new ConflictError(`Event code '${eventCode}' is already in use`);
-      }
+      this.ensureUniqueEventCode(eventCode, id);
       patch.eventCode = eventCode;
     }
     if (input.name !== undefined) {
@@ -121,13 +103,13 @@ export class EventService {
       patch.category = requireNonEmptyString(input.category, 'category').toLowerCase();
     }
     if (input.dateTime !== undefined) {
-      patch.dateTime = parseIsoDate(input.dateTime, 'dateTime');
+      patch.dateTime = requireIsoDate(input.dateTime, 'dateTime');
     }
     if (input.ticketPrice !== undefined) {
-      patch.ticketPrice = parseNonNegativePrice(input.ticketPrice);
+      patch.ticketPrice = requireNonNegativePrice(input.ticketPrice, 'ticketPrice');
     }
     if (input.seatsAvailable !== undefined) {
-      patch.seatsAvailable = parseNonNegativeInteger(input.seatsAvailable, 'seatsAvailable');
+      patch.seatsAvailable = requireNonNegativeInteger(input.seatsAvailable, 'seatsAvailable');
     }
 
     const updated = this.eventRepo.update(id, patch);
@@ -141,6 +123,13 @@ export class EventService {
     const deleted = this.eventRepo.delete(id);
     if (!deleted) {
       throw new NotFoundError(`Event ${id} not found`);
+    }
+  }
+
+  private ensureUniqueEventCode(eventCode: string, excludeEventId?: number): void {
+    const duplicate = this.eventRepo.findByEventCode(eventCode);
+    if (duplicate && duplicate.id !== excludeEventId) {
+      throw new ConflictError(`Event code '${eventCode}' is already in use`);
     }
   }
 }

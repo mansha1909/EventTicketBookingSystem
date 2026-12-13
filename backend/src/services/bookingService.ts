@@ -23,13 +23,9 @@ export class BookingService {
     const tickets = requirePositiveInteger(rawTickets, 'tickets');
 
     return runInTransaction(this.db, () => {
-      const event = this.eventRepo.findById(eventId);
-      if (!event) {
-        throw new NotFoundError(`Event ${eventId} not found`);
-      }
-      if (new Date(event.dateTime).getTime() <= Date.now()) {
-        throw new ValidationError('Cannot book tickets for an event that has already started or passed');
-      }
+      const event = this.requireEvent(eventId);
+      this.ensureEventNotStarted(event, 'Cannot book tickets for an event that has already started or passed');
+
       if (tickets > event.seatsAvailable) {
         throw new ValidationError(
           `Only ${event.seatsAvailable} seat(s) available for this event`
@@ -56,11 +52,7 @@ export class BookingService {
     const seats = requirePositiveInteger(rawSeats, 'seats');
 
     return runInTransaction(this.db, () => {
-      const existing = this.eventRepo.findById(eventId);
-      if (!existing) {
-        throw new NotFoundError(`Event ${eventId} not found`);
-      }
-
+      this.requireEvent(eventId);
       const updated = this.eventRepo.adjustSeats(eventId, seats);
       if (!updated) {
         throw new NotFoundError(`Event ${eventId} not found`);
@@ -86,13 +78,8 @@ export class BookingService {
         throw new ConflictError('Booking has already been cancelled');
       }
 
-      const event = this.eventRepo.findById(booking.eventId);
-      if (!event) {
-        throw new NotFoundError(`Event ${booking.eventId} not found`);
-      }
-      if (new Date(event.dateTime).getTime() <= Date.now()) {
-        throw new ValidationError('Cannot cancel a booking after the event has started');
-      }
+      const event = this.requireEvent(booking.eventId);
+      this.ensureEventNotStarted(event, 'Cannot cancel a booking after the event has started');
 
       const cancelled = this.bookingRepo.markCancelled(bookingId);
       if (!cancelled) {
@@ -102,5 +89,19 @@ export class BookingService {
       this.eventRepo.adjustSeats(booking.eventId, booking.tickets);
       return cancelled;
     });
+  }
+
+  private requireEvent(eventId: number): EventRecord {
+    const event = this.eventRepo.findById(eventId);
+    if (!event) {
+      throw new NotFoundError(`Event ${eventId} not found`);
+    }
+    return event;
+  }
+
+  private ensureEventNotStarted(event: EventRecord, message: string): void {
+    if (new Date(event.dateTime).getTime() <= Date.now()) {
+      throw new ValidationError(message);
+    }
   }
 }

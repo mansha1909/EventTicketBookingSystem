@@ -1,4 +1,10 @@
-import { EventRecord, User, UserRole } from '../domain/types';
+import {
+  BookingRecord,
+  BookingWithEvent,
+  EventRecord,
+  User,
+  UserRole,
+} from '../domain/types';
 
 export interface CreateUserInput {
   name: string;
@@ -51,5 +57,21 @@ export interface IEventRepository {
   search(filters: EventSearchFilters, nowIso: string): EventRecord[];
   create(input: CreateEventInput): EventRecord;
   update(id: number, input: UpdateEventInput): EventRecord | null;
+  adjustSeats(id: number, delta: number): EventRecord | null;
   delete(id: number): boolean;
+}
+
+export interface CreateBookingInput {
+  userId: number;
+  eventId: number;
+  tickets: number;
+  totalPrice: number;
+  bookedAt: string;
+}
+
+export interface IBookingRepository {
+  findById(id: number): BookingRecord | null;
+  findByUserIdWithEvent(userId: number): BookingWithEvent[];
+  create(input: CreateBookingInput): BookingRecord;
+  markCancelled(id: number): BookingRecord | null;
 }

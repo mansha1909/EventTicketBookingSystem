@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response, Router } from 'express';
-import { requireAdmin } from '../middleware/authMiddleware';
+import { AuthenticatedRequest, requireAdmin } from '../middleware/authMiddleware';
+import { BookingService } from '../services/bookingService';
 import { EventService } from '../services/eventService';
 import { requirePositiveInteger } from '../utils/validation';
 
@@ -19,7 +20,8 @@ function parseOptionalString(raw: unknown): string | undefined {
  */
 export function createEventRouter(
   eventService: EventService,
-  requireAuth: (req: Request, res: Response, next: NextFunction) => void
+  bookingService: BookingService,
+  requireAuth: (req: AuthenticatedRequest, res: Response, next: NextFunction) => void
 ): Router {
   const router = Router();
 
@@ -80,6 +82,30 @@ export function createEventRouter(
       next(err);
     }
   });
+
+  router.post('/:id/book', (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const eventId = requirePositiveInteger(req.params.id, 'Event id');
+      const booking = bookingService.bookTickets(req.user!.userId, eventId, req.body?.tickets);
+      res.status(201).json(booking);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/:id/add-seats',
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const eventId = requirePositiveInteger(req.params.id, 'Event id');
+        const updated = bookingService.addSeats(eventId, req.body?.seats);
+        res.status(200).json(updated);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   return router;
 }

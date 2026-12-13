@@ -3,6 +3,7 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import { ConflictError, UnauthorizedError, ValidationError } from '../domain/errors';
 import { AuthTokenPayload, PublicUser, User, UserRole } from '../domain/types';
 import { IUserRepository } from '../repositories/interfaces';
+import { requireNonEmptyString } from '../utils/validation';
 
 export interface AuthConfig {
   jwtSecret: string;
@@ -44,13 +45,10 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResponse> {
-    const name = typeof input.name === 'string' ? input.name.trim() : '';
-    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    const name = requireNonEmptyString(input.name, 'Name');
+    const email = requireNonEmptyString(input.email, 'Email').toLowerCase();
     const password = typeof input.password === 'string' ? input.password : '';
 
-    if (!name) {
-      throw new ValidationError('Name is required');
-    }
     if (!EMAIL_REGEX.test(email)) {
       throw new ValidationError('A valid email address is required');
     }
